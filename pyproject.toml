@@ -27,7 +27,7 @@ postgres = [
 [dependency-groups]
 dev = [
     "httpx2>=2.2.0",
-    "pypdf>=6,<7",
+    "pypdf>=6,<8",
     "pytest>=9.0.3",
     "ruff>=0.17.3",
 ]
