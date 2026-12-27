@@ -8,13 +8,15 @@
 
 	let {
 		form = $bindable(),
-		categories
+		categories,
+		imported = false
 	}: {
 		form: RecipeInput;
 		categories: Category[] | null;
+		imported?: boolean;
 	} = $props();
 
-	// The extra fields start tucked away every time — editing an existing
+	// The extra fields start tucked away unless importing — editing an existing
 	// recipe shouldn't dump a long form on screen just because some optional
 	// field happens to be filled in. The toggle label says when there's
 	// something inside already, so nothing is lost by surprise.
@@ -249,7 +251,7 @@
 		{/if}
 	</div>
 
-	{#if !showMoreDetails}
+	{#if !imported && !showMoreDetails}
 		<button type="button" class="more-details-toggle" onclick={() => (showMoreDetails = true)}>
 			<Icon name="plus" /> Mehr Details (Beschreibung, Zeiten, Notizen){hasMoreDetails
 				? ' – ausgefüllt'

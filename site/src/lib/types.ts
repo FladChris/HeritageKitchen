@@ -171,6 +171,17 @@ export interface StepInput {
 	day: number;
 }
 
+export interface RecipeImportDraft {
+	title: string | null;
+	summary: string | null;
+	preparation_time: number | null;
+	cooking_time: number | null;
+	servings: number | null;
+	ingredients: string[];
+	steps: { heading: string | null; instruction: string }[];
+	source_url: string;
+}
+
 export interface RecipeInput {
 	history: string | null;
 	day_titles: string[] | null;

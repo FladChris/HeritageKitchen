@@ -8,7 +8,9 @@
 	import { ApiError } from '$lib/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { replacedTimeNotices } from '$lib/recipe-times';
-	import type { Category, RecipeInput } from '$lib/types';
+	import type { Category, RecipeImportDraft, RecipeInput } from '$lib/types';
+	import Modal from '$lib/components/Modal.svelte';
+	import { parseIngredients } from '$lib/parse-ingredients';
 	import RecipeFieldsForm from '$lib/components/RecipeFieldsForm.svelte';
 	import PageToolbar from '$lib/components/PageToolbar.svelte';
 
@@ -22,7 +24,7 @@
 		return parsed && Number.isFinite(parsed) ? parsed : null;
 	})();
 
-	let form = $state<RecipeInput>({
+	const initialForm: RecipeInput = {
 		history: null,
 		preparation_days: 1,
 		day_titles: null,
@@ -41,10 +43,11 @@
 		ingredients: [],
 		ingredient_groups: [],
 		steps: []
-	});
+	};
+	let form = $state<RecipeInput>(structuredClone(initialForm));
 
 	let preselectedCategoryName = $state<string | null>(null);
-	let originalForm = $state(JSON.stringify(form));
+	let originalForm = $state(JSON.stringify(initialForm));
 	let allowNavigation = false;
 	const dirty = $derived(JSON.stringify(form) !== originalForm);
 
@@ -76,9 +79,75 @@
 
 	let fields = $state<ReturnType<typeof RecipeFieldsForm>>();
 
+	let address = $state('');
+	let importing = $state(false);
+	let importError = $state<string | null>(null);
+	let pending = $state<RecipeImportDraft | null>(null);
+	let imports = $state(0);
+	let edited = $state(false);
+
+	async function handleImport(event: SubmitEvent) {
+		event.preventDefault();
+		if (saving || importing || pending || !address.trim()) return;
+		importing = true;
+		importError = null;
+		try {
+			const draft = await api.importRecipe(address.trim());
+			// Check after fetching, including input still local to an editor.
+			const content = { ...form, category_id: preselectedCategoryId };
+			if (edited || JSON.stringify(content) !== JSON.stringify(initialForm)) {
+				pending = draft;
+			} else {
+				applyDraft(draft);
+			}
+		} catch (err) {
+			importError = err instanceof ApiError ? err.message : 'Import fehlgeschlagen. Du kannst das Rezept von Hand eingeben.';
+		} finally {
+			importing = false;
+		}
+	}
+
+	function applyDraft(draft: RecipeImportDraft) {
+		const ingredients: RecipeInput['ingredients'] = [];
+		const groups: RecipeInput['ingredient_groups'] = [];
+		for (const line of parseIngredients(draft.ingredients.join('\n'))) {
+			if (line.kind === 'heading') {
+				groups.push({ position: groups.length, name: [...line.name].slice(0, 150).join('') });
+			} else {
+				// Overlong lines continue in the note, so that the draft can be saved.
+				const end = line.name.length > 150 ? line.name.lastIndexOf(' ', 150) : -1;
+				const name = end > 0 ? line.name.slice(0, end) : [...line.name].slice(0, 150).join('');
+				const rest = [...line.name.slice(name.length).trim()].slice(0, 255).join('');
+				ingredients.push({
+					position: ingredients.length, group_position: groups.at(-1)?.position ?? null,
+					amount: line.amount, unit: line.unit, name, note: rest || line.note
+				});
+			}
+		}
+		form = {
+			...initialForm,
+			category_id: form.category_id,
+			title: draft.title ?? '',
+			summary: draft.summary,
+			preparation_time: draft.preparation_time,
+			cooking_time: draft.cooking_time,
+			servings: draft.servings,
+			notes: 'Quelle: ' + draft.source_url,
+			ingredients,
+			ingredient_groups: groups,
+			steps: draft.steps.map(({ heading, instruction }, position) => ({
+				position, instruction, heading,
+				day: 1, is_important: false, note: null, duration_minutes: null, time_kind: null
+			}))
+		};
+		pending = null;
+		error = null;
+		imports++;
+	}
+
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
-		if (saving || !categories?.length) return;
+		if (saving || importing || pending || !categories?.length) return;
 		if (!fields?.validate()) return;
 		error = null;
 		if (!categories.some((category) => category.id === form.category_id)) {
@@ -123,8 +192,37 @@
 	<p class="alert alert-error" role="alert">{error}</p>
 {/if}
 
-<form onsubmit={handleSubmit}>
-	<RecipeFieldsForm bind:this={fields} bind:form {categories} />
+<form class="card import-card" onsubmit={handleImport} aria-busy={importing}>
+	<div class="field">
+		<label for="recipe-address">Webadresse des Rezepts (optional)</label>
+		<div class="import-row">
+			<input id="recipe-address" type="url" placeholder="https://…" bind:value={address} disabled={saving || importing} required />
+			<button class="btn btn-secondary" disabled={saving || importing || !address.trim()} type="submit">
+				{importing ? 'Import läuft …' : 'Rezept importieren'}
+			</button>
+		</div>
+	</div>
+	{#if importError}
+		<p class="alert alert-error" role="alert">{importError}</p>
+	{:else if imports && !importing}
+		<p class="alert alert-success" role="status">Bitte prüfe den importierten Entwurf, bevor du ihn speicherst.</p>
+	{/if}
+</form>
+
+{#if pending}
+	<Modal title="Eingaben ersetzen?" onclose={() => (pending = null)}>
+		<p>Der Import ersetzt deine bisherigen Eingaben. Die Kategorie bleibt erhalten.</p>
+		<div class="form-actions">
+			<button class="btn btn-secondary" onclick={() => (pending = null)}>Abbrechen</button>
+			<button class="btn btn-primary" onclick={() => pending && applyDraft(pending)}>Eingaben ersetzen</button>
+		</div>
+	</Modal>
+{/if}
+
+<form onsubmit={handleSubmit} oninput={(event) => { if (!(event.target instanceof HTMLSelectElement)) edited = true; }}>
+	{#key imports}
+		<RecipeFieldsForm bind:this={fields} bind:form {categories} imported={imports > 0} />
+	{/key}
 
 	<div class="form-actions">
 		<a
@@ -133,13 +231,29 @@
 		>
 			Abbrechen
 		</a>
-		<button class="btn btn-primary" type="submit" disabled={saving || !categories?.length}>
+		<button class="btn btn-primary" type="submit" disabled={saving || importing || !categories?.length}>
 			{saving ? 'Speichert …' : 'Rezept speichern'}
 		</button>
 	</div>
 </form>
 
 <style>
+	.import-card {
+		padding: 1.5rem;
+		margin-bottom: 1.5rem;
+	}
+
+	.import-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+	}
+
+	.import-row input {
+		flex: 1 1 16rem;
+		min-width: 0;
+	}
+
 	.page-intro {
 		max-width: var(--measure);
 		margin-bottom: 1.5rem;
