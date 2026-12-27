@@ -10,6 +10,7 @@ dependencies = [
     "email-validator>=2.2.0",
     "fastapi>=0.139.2,<0.140.0",
     "filelock>=4.2.12",
+    "idna>=3.7",
     "pillow>=13.0.0",
     "pwdlib[argon2]>=0.3.0",
     "python-multipart>=0.0.32",

@@ -29,10 +29,16 @@ from app.api.schemas import (
     RecipeUpdateRequest,
 )
 from app.api.schemas.recipe_image_schema import RecipeImageAltText
+from app.api.schemas.recipe_import_schema import (
+    RecipeImportRequest,
+    RecipeImportResponse,
+)
 from app.api.schemas.recipe_order_schema import RecipeOrderRequest
 from app.core.db import get_db
+from app.core.rate_limit import enforce_import_rate_limit
 from app.services import (
     recipe_image_service,
+    recipe_import_service,
     recipe_order_service,
     recipe_service,
 )
@@ -57,6 +63,23 @@ def create_recipe(
         db_session=db_session,
         recipe_create_request=recipe_create_request,
     )
+
+
+@router.post(
+    "/import",
+    response_model=RecipeImportResponse,
+    summary="Read recipe from a web address",
+    description="Returns the recipe found on a public page as a draft. Nothing is saved.",
+)
+def import_recipe(
+    recipe_import_request: RecipeImportRequest,
+    db_session: DbSession,
+    current_user: RequireEditor,
+) -> RecipeImportResponse:
+    enforce_import_rate_limit(current_user.id)
+    # Release the database connection while waiting for the other server.
+    db_session.close()
+    return recipe_import_service.import_recipe(recipe_import_request.url)
 
 
 @router.get(

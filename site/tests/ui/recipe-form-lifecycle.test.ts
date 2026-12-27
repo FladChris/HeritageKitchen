@@ -12,6 +12,7 @@ vi.mock('../../src/lib/api', async (original) => ({
 	listCategories: vi.fn(),
 	getRecipe: vi.fn(),
 	createRecipe: vi.fn(),
+	importRecipe: vi.fn(),
 	updateRecipe: vi.fn(),
 	deleteRecipe: vi.fn(),
 	deleteRecipeImage: vi.fn()
@@ -336,4 +337,87 @@ test('a server conflict returns focus to the edit submit button after Escape can
 	await fireEvent(dialog, new Event('cancel', { cancelable: true }));
 	expect(screen.queryByRole('dialog')).toBeNull();
 	expect(document.activeElement).toBe(save);
+});
+
+const draft = {
+	title: 'Brot', summary: 'Knusprig', preparation_time: 15, cooking_time: 45, servings: 4,
+	ingredients: ['Teig:', '250 g Mehl', '1½ TL Salz'],
+	steps: [{ heading: 'Teig kneten', instruction: 'Alles vermischen.' }],
+	source_url: 'https://example.org/brot'
+};
+
+async function startImport() {
+	await fireEvent.input(screen.getByLabelText(/Webadresse/), { target: { value: draft.source_url } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Rezept importieren' }));
+}
+
+test('import populates an editable unsaved draft and preserves the category', async () => {
+	vi.mocked(api.importRecipe).mockResolvedValue(draft);
+	render(NewRecipePage);
+	await screen.findByRole('option', { name: 'Backen' });
+	await fireEvent.change(screen.getByLabelText('Kategorie *'), { target: { value: '1' } });
+	await startImport();
+	await screen.findByRole('status');
+	expect(api.importRecipe).toHaveBeenCalledWith(draft.source_url);
+	expect(api.createRecipe).not.toHaveBeenCalled();
+	expect(navigateAllowed(true)).toBe(false);
+	for (const value of ['Knusprig', '15', '45', 'Teig', '250', 'g', 'Mehl', '1.5', 'TL', 'Salz',
+		'Teig kneten', 'Alles vermischen.', 'Quelle: ' + draft.source_url]) {
+		expect(screen.getByDisplayValue(value)).toBeTruthy();
+	}
+	await fireEvent.input(screen.getByDisplayValue('Brot'), { target: { value: 'Mein Brot' } });
+	await fireEvent.input(screen.getByDisplayValue('250'), { target: { value: '300' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Rezept speichern' }));
+	expect(api.createRecipe).toHaveBeenCalledWith(expect.objectContaining({
+		title: 'Mein Brot', category_id: 1, notes: 'Quelle: ' + draft.source_url,
+		ingredient_groups: [{ position: 0, name: 'Teig' }],
+		ingredients: [
+			expect.objectContaining({ name: 'Mehl', amount: '300', unit: 'g', group_position: 0 }),
+			expect.objectContaining({ name: 'Salz', amount: '1.5', unit: 'TL', group_position: 0 })
+		]
+	}));
+});
+
+test('overlong imported ingredients continue in the note', async () => {
+	const words = Array(40).fill('Zutat').join(' ');
+	vi.mocked(api.importRecipe).mockResolvedValue({ ...draft, ingredients: ['2 EL ' + words] });
+	page.url.searchParams.set('category', '1');
+	render(NewRecipePage);
+	await screen.findByRole('option', { name: 'Backen' });
+	await startImport();
+	await screen.findByRole('status');
+	await fireEvent.click(screen.getByRole('button', { name: 'Rezept speichern' }));
+	const [ingredient] = vi.mocked(api.createRecipe).mock.calls[0][0].ingredients;
+	expect(ingredient.name.length).toBeLessThanOrEqual(150);
+	expect(ingredient.name + ' ' + ingredient.note).toBe(words);
+});
+
+test('manual creation still works after a failed import', async () => {
+	vi.mocked(api.importRecipe).mockRejectedValue(new api.ApiError(422, 'Kein Rezept gefunden.'));
+	page.url.searchParams.set('category', '1');
+	render(NewRecipePage);
+	await screen.findByRole('option', { name: 'Backen' });
+	await startImport();
+	expect((await screen.findByRole('alert')).textContent).toContain('Kein Rezept gefunden.');
+	await fireEvent.input(screen.getByLabelText('Titel *'), { target: { value: 'Suppe' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Rezept speichern' }));
+	expect(api.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ title: 'Suppe' }));
+});
+
+test('edits during import and existing content require confirmation', async () => {
+	const request = Promise.withResolvers<typeof draft>();
+	vi.mocked(api.importRecipe).mockResolvedValue(draft).mockReturnValueOnce(request.promise);
+	render(NewRecipePage);
+	await screen.findByRole('option', { name: 'Backen' });
+	await startImport();
+	expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Rezept speichern' }).disabled).toBe(true);
+	await fireEvent.input(screen.getByLabelText('Titel *'), { target: { value: 'Suppe' } });
+	request.resolve(draft);
+	const dialog = await screen.findByRole('dialog');
+	await fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+	expect(screen.getByDisplayValue('Suppe')).toBeTruthy();
+	await startImport();
+	await fireEvent.click(await screen.findByRole('button', { name: 'Eingaben ersetzen' }));
+	expect(screen.getByDisplayValue('Brot')).toBeTruthy();
+	expect(api.createRecipe).not.toHaveBeenCalled();
 });

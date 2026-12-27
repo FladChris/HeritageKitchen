@@ -12,11 +12,12 @@ Keep family recipes, photos and the stories behind them in one place. Add new re
 
 The installed app keeps a full offline copy of the cookbook, including photos, on each signed-in device after its first sync. Heritage Kitchen stays small enough to run as a single container with built-in storage.
 
-The scope excludes meal planning, shopping lists, web recipe import or scraping, and nutrition data.
+The scope excludes meal planning, shopping lists, bulk recipe scraping, and nutrition data.
 
 ## Features
 
 - Group ingredients, add family stories and source notes, and split recipes into named days with timed steps.
+- Import a single recipe from a public web address as an editable draft. The page must contain structured recipe data (schema.org JSON-LD); photos are not imported. Check the terms of the website before importing.
 - Add up to 20 photos per recipe with cropping, alt text and a swipeable gallery.
 - Search titles, ingredients, steps and comments. Organize recipes with categories, favorites and personal (individual for each user) sorting.
 - Scale servings and check off ingredients and steps in cooking mode. The interface supports keyboard and screen reader navigation.

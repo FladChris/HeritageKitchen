@@ -9,6 +9,7 @@ import type {
 	Recipe,
 	RecipeComment,
 	RecipeImage,
+	RecipeImportDraft,
 	RecipeInput,
 	RecipeList,
 	RecipeRatingSummary,
@@ -36,6 +37,10 @@ export class ApiError extends Error {
 }
 
 const errorTranslations = new Map([
+	['Invalid recipe address.', 'Die Webadresse ist ungültig. Du kannst das Rezept auch von Hand eingeben.'],
+	['Recipe page could not be accessed.', 'Die Rezeptseite ist nicht erreichbar. Du kannst das Rezept von Hand eingeben.'],
+	['No recipe found on this page.', 'Auf dieser Seite wurde kein Rezept gefunden. Du kannst es von Hand eingeben.'],
+	['Too many recipe imports. Please try again later.', 'Zu viele Importe. Bitte versuche es später erneut.'],
 	['Not authenticated.', 'Melde dich an, um fortzufahren.'],
 	['Your role does not allow this action.', 'Du hast keine Berechtigung für diese Aktion.'],
 	[
@@ -337,6 +342,10 @@ export function saveRecipeOrder(categoryId: number, recipeIds: number[]): Promis
 
 export function getRecipe(id: number): Promise<Recipe> {
 	return request<Recipe>(`/api/recipes/${id}`, { cache: 'no-store' });
+}
+
+export function importRecipe(url: string): Promise<RecipeImportDraft> {
+	return request<RecipeImportDraft>('/api/recipes/import', { method: 'POST', body: json({ url }) });
 }
 
 export function createRecipe(input: RecipeInput): Promise<Recipe> {

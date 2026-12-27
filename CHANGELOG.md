@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Import a recipe from a public web address, then review and edit the draft before saving it.
+
 ## 0.1.0
 
 Early release of Heritage Kitchen.
