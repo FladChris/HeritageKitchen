@@ -28,7 +28,7 @@ def test_database_preserves_external_postgresql(monkeypatch):
 def test_app_version_defaults_to_project_version(monkeypatch):
     monkeypatch.delenv("APP_VERSION", raising=False)
 
-    assert Settings().app_version == "0.1.0"
+    assert Settings().app_version == "0.2.0"
 
 
 def test_app_version_uses_environment(monkeypatch):

@@ -11,7 +11,7 @@ def _database_url_from_env() -> str:
 
 
 def _app_version_from_env() -> str:
-    return os.environ.get("APP_VERSION") or "0.1.0"
+    return os.environ.get("APP_VERSION") or "0.2.0"
 
 
 def _session_cookie_secure_from_env() -> str:

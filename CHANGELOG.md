@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Import a recipe from a public web address, then review and edit the draft before saving it.
 
